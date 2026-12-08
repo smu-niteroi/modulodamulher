@@ -1780,6 +1780,42 @@ footer {
   color: var(--ink-40, #8A8A8A);
 }
 .crime-layerbtn[aria-pressed="true"] .crime-layersrc { color: #6ea3e0; }
+.map-controls { position: relative; z-index: 1; }
+#map { isolation: isolate; }
+.map-controls .crime-layerbtn:not(:disabled), .isp-layer-indisponivel { min-height: 35px; }
+.isp-layer-indisponivel {
+  position: relative; display: inline-flex; align-items: stretch;
+  border: 1px solid var(--ink-20); border-radius: 5px; background: var(--ink-5);
+}
+.isp-layer-indisponivel .crime-layerbtn:disabled {
+  padding-right: 5px; border: 0; background: transparent;
+  color: var(--ink-50); pointer-events: none;
+}
+.isp-layer-indisponivel .crime-layerbox { background: transparent; }
+.isp-layer-ajuda {
+  display: grid; place-items: center; min-width: 30px; padding: 4px 6px;
+  border: 0; border-radius: 4px; background: transparent; color: var(--ink-70);
+  font: inherit; cursor: pointer;
+}
+.isp-layer-ajuda:hover, .isp-layer-ajuda[aria-expanded="true"] {
+  color: var(--blue-deep); background: var(--blue-soft);
+}
+.isp-layer-ajuda:focus-visible { outline: 2px solid var(--blue-deep); outline-offset: -2px; }
+.isp-layer-ajuda i {
+  display: grid; place-items: center; width: 15px; height: 15px;
+  border: 1px solid currentColor; border-radius: 50%;
+  font-family: Georgia, serif; font-size: 11px; font-style: normal; font-weight: 700;
+}
+.isp-layer-note {
+  position: absolute; top: calc(100% + 6px); left: 0; z-index: 2;
+  width: min(246px, calc(100vw - 72px)); padding: 9px 12px;
+  border: 1px solid var(--ink-20); border-radius: 6px;
+  background: var(--white); color: var(--ink-90); box-shadow: var(--shadow-lg);
+  font-size: 12px; line-height: 1.4;
+}
+.isp-layer-note::before {
+  content: ''; position: absolute; top: -7px; left: 0; right: 0; height: 7px;
+}
 .crime-layerbtn:hover { border-color: #2a78d6; color: #2a78d6; }
 .crime-layerbox {
   width: 11px; height: 11px; border-radius: 3px; flex: none;
@@ -2052,7 +2088,7 @@ table.cp-mx .it{color:var(--ink-70);font-size:11px;margin-top:3px}
       <div class="map-head-txt">
         <div class="panel-title">Mapa interativo</div>
         <ol class="panel-sub map-head-list">
-          <li>Furtos e roubos (ISP, 2025) por hexágono. A malha tem contagens fixas.</li>
+          <li>Furtos e roubos (ISP, 2025) por hexágono. Os dados foram agregados para anonimização da base.</li>
           <li>Visitas ao campo para a camada de Auditorias realizada entre 14 de abril e 6 de outubro de 2026 pela equipe de mulheres da SMU;</li>
         </ol>
       </div>
@@ -3821,6 +3857,61 @@ window.__PROP__ = (function () {
     return grupo;
   }
 
+  function criarControleIspIndisponivel() {
+    const bloco = el('div', 'isp-layer-indisponivel');
+    const controle = el('button', 'crime-layerbtn');
+    controle.id = 'isp-layer-disabled';
+    controle.type = 'button';
+    controle.disabled = true;
+    controle.append(el('i', 'crime-layerbox'), el('span', 'crime-layername', 'Ocorrências ISP'));
+
+    const aviso = el('p', 'isp-layer-note',
+      'Dados indisponíveis no painel público por conter informações sensíveis');
+    aviso.id = 'isp-layer-note';
+    aviso.hidden = true;
+
+    const ajuda = el('button', 'isp-layer-ajuda');
+    ajuda.id = 'isp-layer-help';
+    ajuda.type = 'button';
+    ajuda.setAttribute('aria-label', 'Sobre a indisponibilidade dos pontos de ocorrências ISP');
+    ajuda.setAttribute('aria-controls', aviso.id);
+    ajuda.setAttribute('aria-describedby', aviso.id);
+    ajuda.setAttribute('aria-expanded', 'false');
+    const icone = el('i', '', 'i');
+    icone.setAttribute('aria-hidden', 'true');
+    ajuda.append(icone);
+    bloco.append(controle, ajuda, aviso);
+
+    let mouseSobreControle = false;
+    function mostrar(aberto) {
+      aviso.hidden = !aberto;
+      ajuda.setAttribute('aria-expanded', String(aberto));
+    }
+
+    bloco.addEventListener('pointerenter', evento => {
+      if (evento.pointerType !== 'mouse') return;
+      mouseSobreControle = true;
+      mostrar(true);
+    });
+    bloco.addEventListener('pointerleave', evento => {
+      if (evento.pointerType !== 'mouse') return;
+      mouseSobreControle = false;
+      mostrar(false);
+    });
+    bloco.addEventListener('click', evento => {
+      if (aviso.contains(evento.target)) return;
+      const cliqueDuranteHover = mouseSobreControle && evento.detail > 0;
+      mostrar(cliqueDuranteHover || aviso.hidden);
+    });
+    document.addEventListener('pointerdown', evento => {
+      if (!aviso.hidden && !bloco.contains(evento.target)) mostrar(false);
+    });
+    document.addEventListener('keydown', evento => {
+      if (evento.key === 'Escape' && !aviso.hidden) mostrar(false);
+    });
+    return bloco;
+  }
+
   function iniciarCamadas() {
     const map = state.map;
     const malha = criarHexagonos(map);
@@ -3871,6 +3962,7 @@ window.__PROP__ = (function () {
     modos.forEach(modo => modo.addEventListener('click', ligarAuditoria));
 
     grupo.append(
+      criarControleIspIndisponivel(),
       botao('hex', 'Malha hexagonal', 'Ocorrências ISP', 'Furtos e roubos de 2025 agregados por hexágono', false, ligar => {
         if (ligar) malha.addTo(map);
         else malha.removeFrom(map);
